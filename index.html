@@ -1,0 +1,606 @@
+```html
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TIVSTORMCHASE // LAUNCH COUNTDOWN HUD</title>
+    <!-- Tải Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tải Font Monospace quân sự / kỹ thuật -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    
+    <style>
+        /* Thiết lập biến màu và giao diện Doppler / Quân sự */
+        :root {
+            --radar-green: #00ff66;
+            --radar-green-dim: rgba(0, 255, 102, 0.15);
+            --warn-yellow: #ffb700;
+            --alert-red: #ff2a2a;
+            --bg-dark: #070a09;
+            --panel-bg: rgba(10, 16, 13, 0.85);
+        }
+
+        body {
+            font-family: 'Share Tech Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            background-color: var(--bg-dark);
+            color: var(--radar-green);
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        /* Hiệu ứng lưới tọa độ nền */
+        .tactical-grid {
+            background-image: 
+                linear-gradient(to right, rgba(0, 255, 102, 0.05) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(0, 255, 102, 0.05) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+
+        /* Hiệu ứng quét dòng màn hình CRT rất nhẹ */
+        .scanlines {
+            background: linear-gradient(
+                to bottom,
+                rgba(255,255,255,0),
+                rgba(255,255,255,0) 50%,
+                rgba(0,0,0,0.25) 50%,
+                rgba(0,0,0,0.25)
+            );
+            background-size: 100% 4px;
+            pointer-events: none;
+        }
+
+        /* Góc cắt / viền vuông vức kiểu HUD */
+        .hud-box {
+            border: 1px solid rgba(0, 255, 102, 0.4);
+            background: var(--panel-bg);
+            box-shadow: 0 0 15px rgba(0, 255, 102, 0.08), inset 0 0 15px rgba(0, 255, 102, 0.03);
+            position: relative;
+        }
+
+        .hud-box::before, .hud-box::after {
+            content: '';
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            border-color: var(--radar-green);
+            border-style: solid;
+            pointer-events: none;
+        }
+        .hud-box::before {
+            top: -1px; left: -1px;
+            border-width: 2px 0 0 2px;
+        }
+        .hud-box::after {
+            bottom: -1px; right: -1px;
+            border-width: 0 2px 2px 0;
+        }
+
+        /* Hiệu ứng radar quét vòng tròn */
+        .radar-container {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 90vmax;
+            height: 90vmax;
+            max-width: 900px;
+            max-height: 900px;
+            border-radius: 50%;
+            border: 1px dashed rgba(0, 255, 102, 0.15);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .radar-ring {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            border: 1px solid rgba(0, 255, 102, 0.1);
+        }
+
+        .radar-sweep {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            border-radius: 50%;
+            background: conic-gradient(from 0deg, transparent 70%, rgba(0, 255, 102, 0.08) 92%, rgba(0, 255, 102, 0.35) 100%);
+            animation: sweep 5s linear infinite;
+        }
+
+        @keyframes sweep {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        /* Hiệu ứng nhấp nháy cảnh báo khi ra mắt */
+        @keyframes alert-blink {
+            0%, 49% { opacity: 1; text-shadow: 0 0 20px var(--warn-yellow); border-color: var(--warn-yellow); color: var(--warn-yellow); }
+            50%, 100% { opacity: 0.72; text-shadow: 0 0 10px var(--radar-green); border-color: var(--radar-green); color: var(--radar-green); }
+        }
+        .launched-flash {
+            animation: alert-blink 0.9s infinite;
+        }
+
+        /* Chế độ radar chuyển sang màu vàng/xanh khi đã ra mắt */
+        .radar-container.launched-mode {
+            border-color: rgba(255, 183, 0, 0.35);
+        }
+        .radar-container.launched-mode .radar-sweep {
+            background: conic-gradient(from 0deg, transparent 65%, rgba(255, 183, 0, 0.14) 88%, rgba(0, 255, 102, 0.48) 100%);
+            animation-duration: 2.2s;
+        }
+        @keyframes radar-pulse-ring {
+            0% { transform: translate(-50%, -50%) scale(0.15); opacity: 0.95; border-color: var(--warn-yellow); }
+            100% { transform: translate(-50%, -50%) scale(1.1); opacity: 0; border-color: var(--radar-green); }
+        }
+        .radar-pulse-active {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 100%; height: 100%;
+            border-radius: 50%;
+            border: 2px solid var(--warn-yellow);
+            animation: radar-pulse-ring 2s ease-out infinite;
+            pointer-events: none;
+        }
+        .launched-flash {
+            animation: alert-blink 0.8s infinite;
+        }
+
+        /* Hiệu ứng chữ phát sáng nhẹ */
+        .glow-green {
+            text-shadow: 0 0 10px rgba(0, 255, 102, 0.6);
+        }
+        .glow-yellow {
+            text-shadow: 0 0 10px rgba(255, 183, 0, 0.6);
+        }
+        .glow-red {
+            text-shadow: 0 0 12px rgba(255, 42, 42, 0.7);
+        }
+
+        /* Thanh cuộn tùy chỉnh */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #050807; }
+        ::-webkit-scrollbar-thumb { background: #00ff6644; }
+        ::-webkit-scrollbar-thumb:hover { background: #00ff66aa; }
+
+        /* Segmented bar block */
+        .seg-block {
+            height: 100%;
+            flex: 1;
+            background: rgba(0, 255, 102, 0.08);
+            border: 1px solid rgba(0, 255, 102, 0.18);
+            transition: background-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .seg-block.active {
+            background: var(--radar-green);
+            box-shadow: 0 0 8px rgba(0, 255, 102, 0.6);
+            border-color: var(--radar-green);
+        }
+        .seg-block.active-warn {
+            background: var(--warn-yellow);
+            box-shadow: 0 0 8px rgba(255, 183, 0, 0.6);
+            border-color: var(--warn-yellow);
+        }
+        .seg-block.active-crit {
+            background: var(--alert-red);
+            box-shadow: 0 0 8px rgba(255, 42, 42, 0.6);
+            border-color: var(--alert-red);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between tactical-grid relative">
+
+    <!-- Lớp hiệu ứng màn hình CRT -->
+    <div class="scanlines fixed inset-0 z-50"></div>
+
+    <!-- Hiệu ứng Radar Doppler nền -->
+    <div id="radarContainer" class="radar-container">
+        <div class="radar-ring w-[75%] h-[75%]"></div>
+        <div class="radar-ring w-[50%] h-[50%]"></div>
+        <div class="radar-ring w-[25%] h-[25%]"></div>
+        <!-- Xung radar khi ra mắt (kích hoạt bằng JS khi hết giờ) -->
+        <div id="radarPulse1" class="hidden radar-pulse-active"></div>
+        <div id="radarPulse2" class="hidden radar-pulse-active" style="animation-delay: 1s;"></div>
+        <!-- Trục tọa độ chữ thập -->
+        <div class="absolute top-0 bottom-0 left-1/2 w-[1px] bg-[#00ff66]/15"></div>
+        <div class="absolute left-0 right-0 top-1/2 h-[1px] bg-[#00ff66]/15"></div>
+        <!-- Vệt quét radar -->
+        <div class="radar-sweep"></div>
+    </div>
+
+    <!-- Header: Thông tin hệ thống & Nút điều khiển nhanh -->
+    <header class="relative z-20 w-full px-4 sm:px-8 pt-4 pb-2 flex flex-wrap items-center justify-between gap-3 border-b border-[#00ff66]/20 bg-[#070a09]/80 backdrop-blur-sm">
+        <div class="flex items-center gap-3">
+            <!-- Icon tam giác cảnh báo tối giản -->
+            <svg class="w-6 h-6 text-[#ffb700] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                <line x1="12" y1="9" x2="12" y2="13"></line>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+            <div class="leading-tight">
+                <div class="text-xs tracking-[0.2em] text-[#00ff66]/70">DOPPLER NEXRAD // TACTICAL HUD</div>
+                <div class="text-sm sm:text-base font-bold tracking-wider text-white flex items-center gap-2">
+                    <span id="headerTargetName">TARGET: TIVSTORMCHASE LAUNCH</span>
+                    <span id="efBadge" class="text-[10px] px-1.5 py-0.5 border border-[#ffb700] text-[#ffb700] bg-[#ffb700]/10">EF-3 WATCH</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Thanh công cụ góc phải -->
+        <div class="flex items-center gap-2">
+            <!-- Nút Âm thanh -->
+            <button id="audioToggleBtn" title="Bật/Tắt âm thanh radar & tích tắc"
+                class="px-3 py-1.5 text-xs border border-[#00ff66]/50 bg-[#00ff66]/10 hover:bg-[#00ff66]/25 transition flex items-center gap-1.5 cursor-pointer">
+                <svg id="audioIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <line x1="23" y1="9" x2="17" y2="15"></line>
+                    <line x1="17" y1="9" x2="23" y2="15"></line>
+                </svg>
+                <span id="audioLabel">SFX: OFF</span>
+            </button>
+
+            <!-- Nút Toàn màn hình -->
+            <button id="fullscreenBtn" title="Chế độ Toàn màn hình"
+                class="px-3 py-1.5 text-xs border border-[#00ff66]/50 bg-[#00ff66]/10 hover:bg-[#00ff66]/25 transition flex items-center gap-1.5 cursor-pointer">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+                </svg>
+                <span class="hidden sm:inline">FULLSCREEN</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Nội dung chính -->
+    <main class="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-8 w-full max-w-6xl mx-auto">
+
+        <!-- Nhãn trạng thái nhiệm vụ -->
+        <div class="mb-4 flex flex-wrap items-center justify-center gap-3 text-xs sm:text-sm tracking-[0.18em]">
+            <span id="statusBadge" class="px-3 py-1 border border-[#00ff66] bg-[#00ff66]/10 text-[#00ff66]">
+                ● STATUS: FINAL PREPARATION
+            </span>
+            <span class="px-3 py-1 border border-dashed border-[#00ff66]/40 text-[#00ff66]/80">
+                ETA: <span id="targetDateDisplay">10/01/2027 00:00:00</span>
+            </span>
+        </div>
+
+        <!-- Tiêu đề lớn -->
+        <h1 id="mainTitle" class="text-3xl sm:text-5xl md:text-6xl font-bold tracking-[0.12em] text-center text-white glow-green mb-2 uppercase">
+            TIVSTORMCHASE
+        </h1>
+        <p id="subTitle" class="text-xs sm:text-sm tracking-[0.28em] text-[#ffb700] mb-8 text-center uppercase">
+            [ ROBLOX STORM-CHASING DEPLOYMENT SEQUENCE ]
+        </p>
+
+        <!-- Khung đồng hồ đếm ngược chính -->
+        <div id="countdownWrapper" class="hud-box w-full max-w-4xl p-5 sm:p-8 mb-8">
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4 items-center text-center">
+                <!-- Ngày -->
+                <div class="border border-[#00ff66]/25 bg-black/40 p-3 sm:p-4">
+                    <div id="days" class="text-4xl sm:text-6xl font-bold glow-green tabular-nums">00</div>
+                    <div class="text-[11px] sm:text-xs tracking-[0.2em] text-[#00ff66]/60 mt-1">DAYS</div>
+                </div>
+                <!-- Giờ -->
+                <div class="border border-[#00ff66]/25 bg-black/40 p-3 sm:p-4">
+                    <div id="hours" class="text-4xl sm:text-6xl font-bold glow-green tabular-nums">00</div>
+                    <div class="text-[11px] sm:text-xs tracking-[0.2em] text-[#00ff66]/60 mt-1">HOURS</div>
+                </div>
+                <!-- Phút -->
+                <div class="border border-[#00ff66]/25 bg-black/40 p-3 sm:p-4">
+                    <div id="minutes" class="text-4xl sm:text-6xl font-bold glow-green tabular-nums">00</div>
+                    <div class="text-[11px] sm:text-xs tracking-[0.2em] text-[#00ff66]/60 mt-1">MINUTES</div>
+                </div>
+                <!-- Giây -->
+                <div class="border border-[#00ff66]/25 bg-black/40 p-3 sm:p-4">
+                    <div id="seconds" class="text-4xl sm:text-6xl font-bold text-[#ffb700] glow-yellow tabular-nums">00</div>
+                    <div class="text-[11px] sm:text-xs tracking-[0.2em] text-[#ffb700]/70 mt-1">SECONDS</div>
+                </div>
+                <!-- Mili-giây -->
+                <div class="col-span-2 sm:col-span-1 border border-[#ff2a2a]/35 bg-black/40 p-3 sm:p-4">
+                    <div id="milliseconds" class="text-3xl sm:text-5xl font-bold text-[#ff2a2a] glow-red tabular-nums">000</div>
+                    <div class="text-[11px] sm:text-xs tracking-[0.2em] text-[#ff2a2a]/70 mt-1">MILLIS</div>
+                </div>
+            </div>
+
+            <!-- Thông báo khi về 0 (ẩn mặc định) -->
+            <div id="launchedBanner" class="hidden mt-6 p-4 border-2 border-[#ffb700] bg-[#00ff66]/10 text-center launched-flash">
+                <div class="text-xl sm:text-3xl md:text-4xl font-bold tracking-[0.1em]">
+                    ⚠ TIVSTORMCHASE ĐÃ CHÍNH THỨC RA MẮT — SẴN SÀNG SĂN BÃO! ⚠
+                </div>
+                <div class="text-xs sm:text-sm tracking-[0.2em] mt-2 text-white">
+                    LAUNCHED / ĐÃ RA MẮT — TẤT CẢ ĐƠN VỊ ĐÃ SẴN SÀNG XUẤT KÍCH
+                </div>
+            </div>
+        </div>
+
+        <!-- Thanh tiến độ dạng Tactical Segmented Bar -->
+        <div class="w-full max-w-4xl mb-6">
+            <div class="flex justify-between items-end text-[11px] sm:text-xs tracking-[0.15em] mb-1.5 text-[#00ff66]/80">
+                <span>SEQUENCE PROGRESS (10-DAY WINDOW)</span>
+                <span id="progressPercent" class="text-white font-bold">0.00%</span>
+            </div>
+            <div id="segmentedBar" class="w-full h-5 flex gap-1 p-1 border border-[#00ff66]/40 bg-black/60">
+                <!-- Các đoạn (segments) sẽ được JS tạo tự động -->
+            </div>
+        </div>
+
+        <!-- Các chỉ số telemetry Doppler giả lập -->
+        <div class="w-full max-w-4xl grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div class="border border-dashed border-[#00ff66]/30 bg-black/50 p-2.5 flex justify-between items-center">
+                <span class="text-[#00ff66]/60">WIND</span>
+                <span id="telemetryWind" class="text-[#ffb700] font-bold">142 MPH</span>
+            </div>
+            <div class="border border-dashed border-[#00ff66]/30 bg-black/50 p-2.5 flex justify-between items-center">
+                <span class="text-[#00ff66]/60">PRESSURE</span>
+                <span id="telemetryPressure" class="text-white font-bold">948 MB</span>
+            </div>
+            <div class="border border-dashed border-[#00ff66]/30 bg-black/50 p-2.5 flex justify-between items-center">
+                <span class="text-[#00ff66]/60">RADAR</span>
+                <span class="text-[#00ff66] font-bold">LOCKED</span>
+            </div>
+            <div class="border border-dashed border-[#00ff66]/30 bg-black/50 p-2.5 flex justify-between items-center">
+                <span class="text-[#00ff66]/60">SCALE</span>
+                <span id="telemetryScale" class="text-[#ff2a2a] font-bold">EF-1 → EF-5</span>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="relative z-20 w-full px-4 sm:px-8 py-3 border-t border-[#00ff66]/20 bg-[#070a09]/80 text-[11px] flex flex-wrap justify-between items-center gap-2 text-[#00ff66]/60">
+        <div>SYS.TIME: <span id="currentSysTime" class="text-[#00ff66]">--:--:--</span></div>
+        <div class="tracking-[0.15em]">LOCKED SEQUENCE // TIVSTORMCHASE</div>
+    </footer>
+
+    <script>
+        /**
+         * TIVSTORMCHASE COUNTDOWN HUD (LOCKED PERMANENT EDITION)
+         * Khóa cứng mốc đích 10 ngày bằng localStorage — không thể chỉnh sửa hay reset.
+         * Sử dụng Web Audio API để tạo âm thanh radar ping & tích tắc không cần file ngoài.
+         */
+
+        // Hằng số cấu hình cố định
+        const STORAGE_KEY_TARGET = 'tivstormchase_locked_target_ts_v1';
+        const DEFAULT_TARGET_ISO = '2027-01-10T23:04:00+07:00';
+        const TOTAL_WINDOW_MS = 10 * 24 * 60 * 60 * 1000; // Cửa sổ tiến độ 10 ngày
+        const SEGMENT_COUNT = 24;
+
+        // Lấy hoặc khóa cứng mốc thời gian đích vào localStorage
+        function resolveLockedTarget() {
+            const fixedDefaultTs = new Date(DEFAULT_TARGET_ISO).getTime();
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY_TARGET);
+                if (saved) {
+                    const parsed = Number(saved);
+                    if (!Number.isNaN(parsed) && parsed > 0) {
+                        return parsed;
+                    }
+                }
+                localStorage.setItem(STORAGE_KEY_TARGET, String(fixedDefaultTs));
+                return fixedDefaultTs;
+            } catch (e) {
+                // Nếu trình duyệt chặn localStorage, vẫn dùng mốc đích cứng
+                return fixedDefaultTs;
+            }
+        }
+
+        // Trạng thái ứng dụng
+        const targetTimestamp = resolveLockedTarget();
+        let lastSecond = -1;
+        let audioEnabled = false;
+        let audioCtx = null;
+        let hasLaunched = false;
+
+        // DOM Elements
+        const elDays = document.getElementById('days');
+        const elHours = document.getElementById('hours');
+        const elMinutes = document.getElementById('minutes');
+        const elSeconds = document.getElementById('seconds');
+        const elMillis = document.getElementById('milliseconds');
+        const elProgressPercent = document.getElementById('progressPercent');
+        const elSegmentedBar = document.getElementById('segmentedBar');
+        const elTargetDateDisplay = document.getElementById('targetDateDisplay');
+        const elStatusBadge = document.getElementById('statusBadge');
+        const elLaunchedBanner = document.getElementById('launchedBanner');
+        const elCurrentSysTime = document.getElementById('currentSysTime');
+        const elEfBadge = document.getElementById('efBadge');
+        const elWind = document.getElementById('telemetryWind');
+        const elPressure = document.getElementById('telemetryPressure');
+        const elRadarContainer = document.getElementById('radarContainer');
+        const elRadarPulse1 = document.getElementById('radarPulse1');
+        const elRadarPulse2 = document.getElementById('radarPulse2');
+
+        // Controls
+        const btnAudio = document.getElementById('audioToggleBtn');
+        const elAudioLabel = document.getElementById('audioLabel');
+        const elAudioIcon = document.getElementById('audioIcon');
+        const btnFullscreen = document.getElementById('fullscreenBtn');
+        const btnConfigToggle = document.getElementById('configToggleBtn');
+        const btnCloseConfig = document.getElementById('closeConfigBtn');
+        const elConfigPanel = document.getElementById('configPanel');
+        const btnApplyConfig = document.getElementById('applyConfigBtn');
+        const btnPresetJan10 = document.getElementById('presetJan10Btn');
+        const btnPreset10Days = document.getElementById('preset10DaysBtn');
+
+        // Inputs
+        const inputTitle = document.getElementById('inputTitle');
+        const inputSubtitle = document.getElementById('inputSubtitle');
+        const inputTargetDate = document.getElementById('inputTargetDate');
+
+        // Khởi tạo thanh tiến độ chia đoạn
+        function buildSegments() {
+            elSegmentedBar.innerHTML = '';
+            for (let i = 0; i < SEGMENT_COUNT; i++) {
+                const seg = document.createElement('div');
+                seg.className = 'seg-block';
+                elSegmentedBar.appendChild(seg);
+            }
+        }
+
+        // Format số 2 chữ số / 3 chữ số
+        const pad2 = (n) => String(Math.max(0, Math.floor(n))).padStart(2, '0');
+        const pad3 = (n) => String(Math.max(0, Math.floor(n))).padStart(3, '0');
+
+        // Chuyển đổi Date sang chuỗi hiển thị dd/mm/yyyy HH:mm:ss
+        function formatDisplayDate(ts) {
+            const d = new Date(ts);
+            return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+        }
+
+        // Khởi tạo / kích hoạt Web Audio API
+        function ensureAudioCtx() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass) {
+                    audioCtx = new AudioContextClass();
+                }
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // Phát âm thanh tích tắc nhẹ mỗi giây
+        function playTickSound() {
+            if (!audioEnabled || !audioCtx) return;
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1100, now);
+                osc.frequency.exponentialRampToValueAtTime(520, now + 0.03);
+                gain.gain.setValueAtTime(0.035, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.045);
+            } catch (e) { /* Bỏ qua nếu trình duyệt chặn audio */ }
+        }
+
+        // Phát âm thanh radar ping mỗi 5 giây
+        function playRadarPing() {
+            if (!audioEnabled || !audioCtx) return;
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(1760, now);
+                osc.frequency.exponentialRampToValueAtTime(880, now + 0.25);
+                gain.gain.setValueAtTime(0.04, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.38);
+            } catch (e) {}
+        }
+
+        // Bật/Tắt âm thanh
+        btnAudio.addEventListener('click', () => {
+            ensureAudioCtx();
+            audioEnabled = !audioEnabled;
+            elAudioLabel.textContent = audioEnabled ? 'SFX: ON' : 'SFX: OFF';
+            btnAudio.classList.toggle('border-[#00ff66]', audioEnabled);
+            btnAudio.classList.toggle('bg-[#00ff66]/25', audioEnabled);
+            elAudioIcon.innerHTML = audioEnabled
+                ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>'
+                : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line>';
+            if (audioEnabled) playRadarPing();
+        });
+
+        // Chế độ toàn màn hình (Fullscreen)
+        btnFullscreen.addEventListener('click', () => {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {});
+            } else {
+                document.exitFullscreen().catch(() => {});
+            }
+        });
+
+        // Cập nhật telemetry giả lập nhẹ cho sống động
+        function updateTelemetry(sec) {
+            const wind = 135 + Math.floor(Math.sin(sec * 0.4) * 18 + Math.random() * 6);
+            const pressure = 944 + Math.floor(Math.cos(sec * 0.3) * 6);
+            elWind.textContent = `${wind} MPH`;
+            elPressure.textContent = `${pressure} MB`;
+        }
+
+        // Vòng lặp chính cập nhật đồng hồ
+        function updateCountdown() {
+            const now = Date.now();
+            const sysDate = new Date(now);
+            elCurrentSysTime.textContent = `${pad2(sysDate.getHours())}:${pad2(sysDate.getMinutes())}:${pad2(sysDate.getSeconds())}`;
+
+            let diff = targetTimestamp - now;
+
+            if (diff <= 0) {
+                diff = 0;
+                if (!hasLaunched) {
+                    hasLaunched = true;
+                    elLaunchedBanner.classList.remove('hidden');
+                    elStatusBadge.textContent = '▲ STATUS: LAUNCHED / ĐÃ RA MẮT';
+                    elStatusBadge.className = 'px-3 py-1 border border-[#ffb700] bg-[#00ff66]/20 text-[#ffb700] launched-flash';
+                    elEfBadge.textContent = 'EF-5 LIVE';
+                    elEfBadge.className = 'text-[10px] px-1.5 py-0.5 border border-[#ffb700] text-[#ffb700] bg-[#ffb700]/20';
+                    // Chuyển radar sang màu vàng/xanh và bật xung radar
+                    elRadarContainer.classList.add('launched-mode');
+                    elRadarPulse1.classList.remove('hidden');
+                    elRadarPulse2.classList.remove('hidden');
+                    playRadarPing();
+                }
+            }
+
+            const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+            const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+            const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+            const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+            const millis = diff % 1000;
+
+            elDays.textContent = pad2(days);
+            elHours.textContent = pad2(hours);
+            elMinutes.textContent = pad2(minutes);
+            elSeconds.textContent = pad2(seconds);
+            elMillis.textContent = pad3(millis);
+
+            // Âm thanh tích tắc & cập nhật telemetry mỗi giây
+            if (seconds !== lastSecond && diff > 0) {
+                lastSecond = seconds;
+                playTickSound();
+                if (seconds % 5 === 0) playRadarPing();
+                updateTelemetry(seconds);
+            }
+
+            // Tính phần trăm thanh tiến độ (dựa trên cửa sổ 10 ngày)
+            const elapsed = TOTAL_WINDOW_MS - Math.min(diff, TOTAL_WINDOW_MS);
+            const pct = Math.max(0, Math.min(100, (elapsed / TOTAL_WINDOW_MS) * 100));
+            elProgressPercent.textContent = `${pct.toFixed(2)}%`;
+
+            const activeCount = Math.round((pct / 100) * SEGMENT_COUNT);
+            const segs = elSegmentedBar.children;
+            for (let i = 0; i < segs.length; i++) {
+                segs[i].className = 'seg-block';
+                if (i < activeCount) {
+                    if (pct >= 90) segs[i].classList.add('active-crit');
+                    else if (pct >= 70) segs[i].classList.add('active-warn');
+                    else segs[i].classList.add('active');
+                }
+            }
+
+            requestAnimationFrame(updateCountdown);
+        }
+
+        // Khởi chạy ứng dụng khi trang tải xong
+        window.addEventListener('DOMContentLoaded', () => {
+            buildSegments();
+            elTargetDateDisplay.textContent = formatDisplayDate(targetTimestamp);
+            requestAnimationFrame(updateCountdown);
+        });
+    </script>
+</body>
+</html>
+```
